@@ -2,26 +2,26 @@
 
 A native terminal client for Inkspect Cloud. Search indexed repositories for
 cited source, expand a result at its recorded revision, or submit a code review.
-[Native downloads for macOS, Linux and Windows](https://inkspect.si/cli)
+[Native downloads for macOS, Linux and Windows](https://inkspect.ai/cli)
 
 ## Install
 
 macOS / Linux:
 
 ```sh
-curl -fsSL https://inkspect.si/cli/install.sh | sh
+curl -fsSL https://inkspect.ai/cli/install.sh | sh
 ```
 
 Windows PowerShell:
 
 ```powershell
-irm https://inkspect.si/cli/install.ps1 | iex
+irm https://inkspect.ai/cli/install.ps1 | iex
 ```
 
 Windows cmd:
 
 ```bat
-powershell -NoProfile -Command "irm https://inkspect.si/cli/install.ps1 | iex"
+powershell -NoProfile -Command "irm https://inkspect.ai/cli/install.ps1 | iex"
 ```
 
 Installers verify SHA-256 and install into a user directory. macOS/Linux users
