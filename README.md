@@ -47,7 +47,13 @@ workspace. Pass a returned source ID to `inkspect source <source-id> --around 40
 to read the surrounding lines at the same revision.
 
 To inspect the changes a local review would send, run `inkspect review local --dry-run`.
+For a new repository with no commits, run `inkspect review local --include-untracked --dry-run`
+to preview new files against Git's empty tree. Remove `--dry-run` to submit.
 Submitting the review uploads the selected source to Cloud and consumes workspace credits.
+Save the returned ID. To read a local review again in the same workspace, use
+`inkspect review show <review-id>`. Agents can follow it with
+`inkspect review status <review-id> --format json` and read the complete report
+with `inkspect review show <review-id> --format json`.
 The [command guide](docs/USAGE.md) covers reviews, indexing, MCP and agent skills.
 
 ## Develop

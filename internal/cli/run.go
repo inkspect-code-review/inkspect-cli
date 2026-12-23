@@ -25,19 +25,23 @@ const help = `Inkspect — Cloud context and reviews
       [--budget 12000] [--explain] [--require-current]
   index [--repo owner/name] [--no-wait] [--timeout 1800] [--format json|markdown]
   index status [--repo owner/name] [--format json|markdown]
-  source <source-id> [--around 40]
-  status | doctor
+  source <source-id> [--around 40] [--format json|markdown]
+  status | doctor [--format json|markdown]
   update                       Update the native CLI after checksum verification
   review local [--staged | --base main] [--include-untracked] [--dry-run]
-      [--task "Review these changes"] [--no-wait]
-  review pr <number> [--repo owner/name] [--no-wait]
-  review rerun <review-id> [--repo owner/name] [--no-wait]
-  review status|show <review-id> [--repo owner/name]
-  skill install|update|updates|list|uninstall [--agent codex] [--scope project|global]
+      [--task "Review these changes"] [--no-wait] [--timeout 900] [--format json|markdown]
+  review pr <number> [--repo owner/name] [--no-wait] [--timeout 900] [--format json|markdown]
+  review rerun <review-id> [--repo owner/name] [--no-wait] [--timeout 900] [--format json|markdown]
+  review status <review-id> [--repo owner/name] [--format json|markdown]
+  review show <review-id> [--repo owner/name] [--format json|markdown]
+  skill list|updates [--agent codex] [--scope project|global] [--format json|markdown]
+  skill install|update|uninstall [--agent codex] [--scope project|global]
   mcp serve
 
 Set INKSPECT_API_KEY for automation. Context and reviews use your Cloud credits.
 Local review uploads selected source to Cloud; --dry-run uploads nothing.
+Before the first commit, preview new files with review local --include-untracked --dry-run.
+Resume a local review by UUID. For a PR, keep the same repository and J- job ID.
 No engine or language runtime is required. Git is needed for local snapshots.
 `
 
@@ -310,21 +314,28 @@ func Run(args []string, in io.Reader, out, log io.Writer) error {
 	}
 }
 func array(v any) []any { a, _ := v.([]any); return a }
-func validateOptions(pos []string, o options) error {
+
+var commandOptions = map[string]string{
+	"login": "token-stdin no-browser api-url", "whoami": "format", "logout": "", "init": "repo", "status": "format", "doctor": "format", "update": "",
+	"index": "repo format no-wait timeout", "index status": "repo format",
+	"ask": "repo all format budget explain require-current", "source": "format around", "mcp serve": "",
+	"review local": "format staged base include-untracked dry-run task no-wait timeout",
+	"review pr":    "repo format no-wait timeout", "review rerun": "repo format no-wait timeout",
+	"review status": "repo format", "review show": "repo format",
+	"skill install": "agent scope", "skill update": "agent scope", "skill updates": "agent scope format", "skill list": "agent scope format", "skill uninstall": "agent scope",
+}
+
+func commandName(pos []string) string {
 	command := pos[0]
 	if (command == "review" || command == "skill" || command == "mcp" || command == "index") && len(pos) > 1 {
 		command += " " + pos[1]
 	}
-	allowed := map[string]string{
-		"login": "token-stdin no-browser api-url", "whoami": "format", "logout": "", "init": "repo", "status": "format", "doctor": "format", "update": "",
-		"index": "repo format no-wait timeout", "index status": "repo format",
-		"ask": "repo all format budget explain require-current", "source": "format around", "mcp serve": "",
-		"review local": "format staged base include-untracked dry-run task no-wait timeout",
-		"review pr":    "repo format no-wait timeout", "review rerun": "repo format no-wait timeout",
-		"review status": "repo format", "review show": "repo format",
-		"skill install": "agent scope", "skill update": "agent scope", "skill updates": "agent scope format", "skill list": "agent scope format", "skill uninstall": "agent scope",
-	}
-	keys, known := allowed[command]
+	return command
+}
+
+func validateOptions(pos []string, o options) error {
+	command := commandName(pos)
+	keys, known := commandOptions[command]
 	if !known {
 		return errors.New("unknown command; run inkspect --help")
 	}
@@ -450,9 +461,11 @@ func reviewCommand(c *Client, pos []string, o options, out, log io.Writer) error
 			for _, f := range snap.Files {
 				paths = append(paths, f.Path)
 			}
-			return output(out, map[string]any{"files": paths, "omissions": snap.Omissions, "snapshot_id": snap.SnapshotID, "uploads": false}, o["format"])
+			return output(out, map[string]any{"baseline": snap.Baseline, "files": paths, "omissions": snap.Omissions, "snapshot_id": snap.SnapshotID, "uploads": false}, o["format"])
 		}
-		fmt.Fprintln(log, "Uploading selected source snapshot to Inkspect Cloud for review.")
+		if o["format"] != "json" {
+			fmt.Fprintln(log, "Uploading selected source snapshot to Inkspect Cloud for review.")
+		}
 		localSnapshotID = snap.SnapshotID
 		v, e = c.request("POST", "/api/cli/reviews/local", snap)
 	case "pr", "rerun", "status", "show":
@@ -488,7 +501,7 @@ func reviewCommand(c *Client, pos []string, o options, out, log io.Writer) error
 		return output(out, v, o["format"])
 	}
 	deadline := time.Now().Add(time.Duration(timeout) * time.Second)
-	if pendingReview(v) {
+	if pendingReview(v) && o["format"] != "json" {
 		fmt.Fprintln(log, "Review", reviewID(v), "is running. Interrupting the wait does not cancel the Cloud job.")
 	}
 	for pendingReview(v) {
@@ -502,10 +515,16 @@ func reviewCommand(c *Client, pos []string, o options, out, log io.Writer) error
 		if o["repo"] != "" {
 			p.Repository = o["repo"]
 		}
-		v, e = c.request("GET", "/api/cli/reviews/show?id="+url.QueryEscape(id)+"&repository="+url.QueryEscape(p.Repository), nil)
-		if e != nil {
-			return e
+		next, err := c.request("GET", "/api/cli/reviews/show?id="+url.QueryEscape(id)+"&repository="+url.QueryEscape(p.Repository), nil)
+		if err != nil {
+			// JSON mode has no progress log. Keep the accepted ID available
+			// so callers can resume the same review after a failed poll.
+			if o["format"] == "json" {
+				_ = output(out, v, o["format"])
+			}
+			return err
 		}
+		v = next
 	}
 	if localSnapshotID != "" {
 		v["local_freshness"] = "unknown"

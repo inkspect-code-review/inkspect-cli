@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-var Version = "0.1.2"
+var Version = "0.1.3"
 
 const DefaultOrigin = "https://app.inkspect.si"
 

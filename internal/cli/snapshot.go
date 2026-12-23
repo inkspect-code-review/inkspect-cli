@@ -38,6 +38,19 @@ type Snapshot struct {
 	Omissions     []Omission        `json:"omissions"`
 }
 
+var (
+	errGitMissing    = &commandError{"git_not_found", "Git is required for local review. Install Git or add it to PATH"}
+	errGitNoMatch    = errors.New("Git could not resolve the requested reference")
+	errWorkTree      = &commandError{"git_worktree_required", "cannot locate the Git working tree. Run this command inside an accessible checkout"}
+	errHead          = &commandError{"git_head_unreadable", "cannot resolve HEAD. Check the current branch and local Git objects"}
+	errBase          = &commandError{"git_base_unavailable", "cannot resolve --base to a local commit. Check the revision and its local availability"}
+	errMergeBase     = &commandError{"git_merge_base_unavailable", "cannot find a common ancestor of --base and HEAD. Check the local history of both revisions"}
+	errNoChanges     = &commandError{"no_eligible_changes", "no eligible changes to review"}
+	errInitialFiles  = &commandError{"no_eligible_changes", "no eligible tracked changes before the first commit. To preview new files, run inkspect review local --include-untracked --dry-run"}
+	errNoStagedFiles = &commandError{"no_eligible_changes", "no eligible staged changes to review"}
+	objectID         = regexp.MustCompile(`^(?:[a-f0-9]{40}|[a-f0-9]{64})$`)
+)
+
 var runGit = func(root string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -45,11 +58,63 @@ var runGit = func(root string, args ...string) ([]byte, error) {
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
 	var b boundedBuffer
 	cmd.Stdout = &b
-	cmd.Stderr = &bytes.Buffer{}
 	if e := cmd.Run(); e != nil {
-		return nil, errors.New("Git read failed; ensure Git is installed and the revision exists locally")
+		if errors.Is(e, exec.ErrNotFound) {
+			return nil, errGitMissing
+		}
+		var exit *exec.ExitError
+		if errors.As(e, &exit) && exit.ExitCode() == 1 {
+			return nil, errGitNoMatch
+		}
+		return nil, &commandError{"git_read_failed", "Git could not read the requested repository data"}
 	}
 	return b.Bytes(), nil
+}
+
+// Only an absent local branch behind symbolic HEAD is an initial checkout.
+// Never use the empty tree to recover from a bad base or a broken HEAD.
+func snapshotBase(root, requested string) (string, bool, error) {
+	ref := requested
+	if ref == "" {
+		ref = "HEAD"
+	}
+	b, err := runGit(root, "rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
+	if err != nil {
+		if requested != "" {
+			return "", false, errBase
+		}
+		if !errors.Is(err, errGitNoMatch) {
+			return "", false, errHead
+		}
+		head, err := runGit(root, "symbolic-ref", "--quiet", "HEAD")
+		branch := strings.TrimSpace(string(head))
+		if err != nil || !strings.HasPrefix(branch, "refs/heads/") {
+			return "", false, errHead
+		}
+		if _, err := runGit(root, "show-ref", "--verify", "--quiet", branch); !errors.Is(err, errGitNoMatch) {
+			return "", false, errHead
+		}
+		// With nil stdin Git hashes zero bytes in this repository's object
+		// format. Without -w it never writes an object or changes the index.
+		tree, err := runGit(root, "hash-object", "-t", "tree", "--stdin")
+		id := strings.TrimSpace(string(tree))
+		if err != nil || !objectID.MatchString(id) {
+			return "", false, &commandError{"git_empty_tree_failed", "Git could not resolve the empty tree for the initial review"}
+		}
+		return id, true, nil
+	}
+	base := strings.TrimSpace(string(b))
+	if !objectID.MatchString(base) {
+		return "", false, errBase
+	}
+	if requested != "" {
+		merged, err := runGit(root, "merge-base", base, "HEAD")
+		base = strings.TrimSpace(string(merged))
+		if err != nil || !objectID.MatchString(base) {
+			return "", false, errMergeBase
+		}
+	}
+	return base, false, nil
 }
 
 type boundedBuffer struct{ bytes.Buffer }
@@ -293,6 +358,9 @@ func readStaged(root, p string) (*string, error) {
 }
 func collectSnapshot(o options) (Snapshot, error) {
 	snap := Snapshot{SchemaVersion: 1, Files: []SnapshotFile{}, Tests: []any{}, Omissions: []Omission{}}
+	if base, specified := o["base"]; specified && strings.TrimSpace(base) == "" {
+		return snap, errBase
+	}
 	if o["staged"] != "" && (o["base"] != "" || o["include-untracked"] != "") {
 		return snap, errors.New("--staged cannot be combined with --base or --include-untracked")
 	}
@@ -302,30 +370,24 @@ func collectSnapshot(o options) (Snapshot, error) {
 	}
 	b, e := runGit(cwd, "rev-parse", "--show-toplevel")
 	if e != nil {
-		return snap, e
+		if errors.Is(e, errGitMissing) {
+			return snap, e
+		}
+		return snap, errWorkTree
 	}
 	root := strings.TrimSpace(string(b))
-	base := o["base"]
-	if base == "" {
-		base = "HEAD"
-	}
-	b, e = runGit(root, "rev-parse", "--verify", "--end-of-options", base+"^{commit}")
+	base, initial, e := snapshotBase(root, o["base"])
 	if e != nil {
 		return snap, e
 	}
-	base = strings.TrimSpace(string(b))
-	if !regexp.MustCompile(`^[a-f0-9]{40,64}$`).MatchString(base) {
-		return snap, errors.New("invalid base revision")
-	}
-	if o["base"] != "" {
-		b, e = runGit(root, "merge-base", base, "HEAD")
-		if e != nil {
-			return snap, e
-		}
-		base = strings.TrimSpace(string(b))
-	}
 	rules := []ignoreRule{}
-	policy, e := readTree(root, base, ".inkspectignore")
+	var policy *string
+	if initial {
+		// A staged exclusion must survive removal from the working tree.
+		policy, e = readStaged(root, ".inkspectignore")
+	} else {
+		policy, e = readTree(root, base, ".inkspectignore")
+	}
 	if e != nil {
 		return snap, fmt.Errorf("base ignore policy: %w", e)
 	}
@@ -379,7 +441,7 @@ func collectSnapshot(o options) (Snapshot, error) {
 			reason = "excluded by .inkspectignore"
 		}
 		var before, after *string
-		if reason == "" {
+		if reason == "" && !initial {
 			before, e = readTree(root, base, p)
 			if e != nil {
 				reason = e.Error()
@@ -421,7 +483,13 @@ func collectSnapshot(o options) (Snapshot, error) {
 		}
 	}
 	if len(snap.Files) == 0 {
-		return snap, errors.New("no eligible changes to review")
+		if o["staged"] != "" {
+			return snap, errNoStagedFiles
+		}
+		if initial && o["include-untracked"] == "" {
+			return snap, errInitialFiles
+		}
+		return snap, errNoChanges
 	}
 	snap.SnapshotID, e = digest(snap.Files)
 	if e != nil {

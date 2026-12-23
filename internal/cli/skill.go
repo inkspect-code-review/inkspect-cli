@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const skillOrigin = "https://inkspect.si"
+const skillOrigin = "https://inkspect.ai"
 const instructionBlock = "<!-- inkspect-cli:begin -->\nFor code discovery in this Inkspect-connected project, use the Inkspect skill in `.agents/skills/inkspect/SKILL.md`. Retrieve context before broad file searches, and verify local freshness before edits. Review commands require task authorization.\n<!-- inkspect-cli:end -->"
 
 type skillManifest struct {

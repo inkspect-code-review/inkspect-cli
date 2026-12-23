@@ -1,10 +1,10 @@
 $ErrorActionPreference = 'Stop'
-$Version = '0.1.2'
+$Version = '0.1.3'
 if ($env:OS -ne 'Windows_NT') { throw 'Use install.sh on macOS or Linux.' }
 $Cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 $Arch = switch ($Cpu.ToUpperInvariant()) { 'ARM64' { 'arm64' }; 'AMD64' { 'amd64' }; default { throw 'Unsupported CPU architecture.' } }
 $Asset = "inkspect_${Version}_windows_${Arch}.zip"
-$Base = "https://inkspect.si/cli/releases/v$Version"
+$Base = "https://inkspect.ai/cli/releases/v$Version"
 $Temp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 $Destination = if ($env:INKSPECT_INSTALL_DIR) { $env:INKSPECT_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Inkspect\bin' }
 try {

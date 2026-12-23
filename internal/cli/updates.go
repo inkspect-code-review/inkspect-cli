@@ -308,7 +308,7 @@ func updateCLI(out io.Writer) error {
 		name += ".exe"
 	}
 	asset := fmt.Sprintf("inkspect_%s_%s_%s%s", info.CLI.Version, runtime.GOOS, runtime.GOARCH, ext)
-	base := "https://inkspect.si/cli/releases/v" + url.PathEscape(info.CLI.Version) + "/"
+	base := "https://inkspect.ai/cli/releases/v" + url.PathEscape(info.CLI.Version) + "/"
 	sums, e := publicDownload(base+"SHA256SUMS", 16384, 30*time.Second, true)
 	if e != nil {
 		return e

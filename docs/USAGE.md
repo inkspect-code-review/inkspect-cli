@@ -105,6 +105,7 @@ object with no animated progress. A failed job returns a nonzero exit status.
 
 ```sh
 inkspect review local --dry-run
+inkspect review local --include-untracked --dry-run --format json
 inkspect review local --staged --task "Add a new payment provider"
 inkspect review local --base main --include-untracked --no-wait
 inkspect review pr 123 --repo owner/name
@@ -114,13 +115,25 @@ inkspect review show <review-id> --format json
 ```
 
 Local review uploads selected source to Cloud and consumes credits. It never
-executes project code or tests. It needs Git and an existing local commit. Default
-scope is tracked working changes against HEAD; `--staged` uses index contents;
-`--base` uses the merge base. `--include-untracked` opts new files in. Renames are
+executes project code or tests. Run it in a Git working tree. By default it
+compares tracked working changes against HEAD. `--staged` reads index contents
+and `--base` uses the merge base. `--include-untracked` opts new files in. Renames are
 represented as deletion/addition. Symlinks, sensitive paths, detected credentials,
 binary files and excess source are omitted and reported. Ignore policy is read
 from the base; current `.inkspectignore` can additionally restrict uploads. An
 invalid policy fails closed. `--dry-run` requires neither login nor network.
+
+Before the first commit, the baseline is Git's empty tree. Each selected file is
+an addition. A staged `.inkspectignore` and the working copy both restrict the
+selection. If all files are untracked, preview with
+`inkspect review local --include-untracked --dry-run`. Remove `--dry-run` to
+submit after checking the paths. No commit, remote or push is required. An
+explicit `--base` still needs a valid revision and a common ancestor with HEAD.
+
+With `--format json`, command errors are JSON on stderr, for example
+`{"error":{"code":"no_eligible_changes","message":"no eligible changes to review"}}`.
+Check the exit code. Stdout can still contain the last known Cloud job state
+after a timeout.
 
 Limits match Cloud: 80 files, 64,000 bytes per version, 400,000 source bytes,
 750,000 encoded request bytes and 200 omissions. Narrow scope if the request
@@ -133,6 +146,46 @@ wait is 900 seconds, `--timeout` is 1–3600, `--no-wait` returns immediately. A
 timeout does not cancel the job. Poll its ID rather than resubmitting. Matching
 requests reuse backend idempotency. Findings require human/agent assessment;
 successful transport does not imply a clean review. No GitHub comment is posted.
+
+### Resume a review and act on its findings
+
+For an existing review, go straight to `inkspect review show <review-id>`.
+Use the same workspace. A local review needs no connected repository.
+Replace `<review-id>` with the returned ID before running any example.
+
+For a new review, preview the scope first. Once the upload and credit use
+are authorized, submit once with the same selection flags. For example, for
+tracked changes, use `inkspect review local --no-wait --format json`. Save
+`id` (the review UUID) separately from `snapshot_id` (the source digest).
+
+```sh
+inkspect review status <review-id> --format json
+inkspect review show <review-id> --format json
+```
+
+For a PR, save `job.id` and the repository. Pass both on subsequent reads.
+Only a separate, authorized PR rerun should use `review rerun`.
+
+```sh
+inkspect review status <review-id> --repo owner/name --format json
+inkspect review show <review-id> --repo owner/name --format json
+```
+
+1. Check `status` for a local review or `job.status` for a PR. Space out status
+   checks while queued, pending or running. If paused or out of time, retain
+   the ID and report the last state. If failed or cancelled, report the error.
+   Never start another review to retrieve a result.
+2. On `completed`, use `show` to read the report. For local reviews inspect
+   `report.review.decision`, `report.review.findings`, `report.assessments`
+   and `report.review.verification_gaps`. Missing results are inconclusive.
+3. Check each finding against the current files. Compare a fresh preview's
+   `snapshot_id` with the original or verify the PR head. Report severity,
+   path, lines, impact, omissions and any differences since submission.
+4. If asked to fix issues, edit only confirmed problems and run regression
+   checks. Report remaining risks and what was tested. The original review
+   still describes its submitted snapshot.
+
+See the [agent skill](../skills/inkspect/SKILL.md) for all CLI commands.
 
 ## Skill and MCP
 

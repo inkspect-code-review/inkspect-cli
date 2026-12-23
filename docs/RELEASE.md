@@ -1,9 +1,13 @@
 # Release procedure
 
 Publishing and deployment require explicit authorization. This document does not
-authorize either operation. CLI/skill 0.1.2 are published as the index/progress
-follow-up on 2026-11-20. See VERIFICATION.md for completed checks and the remaining
-native Windows, production index-start and production source/review gaps.
+authorize either operation. See VERIFICATION.md for completed checks.
+
+For an unpublished skill, generate the assets in a temporary directory
+and stage only the new `cli/skills/<version>/` directory. Keep the last
+published `cli/releases.json` until the new binaries and skill files are
+verified and publication is authorized. Update the documentation links
+and their translations together with the published metadata.
 
 1. Complete PRD automated checks and disposable Cloud integration checks.
 2. Run the native CI matrix on Windows, macOS and Linux, including native smoke
@@ -12,7 +16,7 @@ native Windows, production index-start and production source/review gaps.
    source, credentials, local configuration, logs and customer data.
 4. Coordinate the Cloud API/UI release and its CLI-key/context and device-approval schema migrations.
    Keep the normal agent-review feature gate and existing billing policies.
-5. After authorization, publish the checksummed native assets at `https://inkspect.si/cli/releases/v<VERSION>/`.
+5. After authorization, publish the checksummed native assets at `https://inkspect.ai/cli/releases/v<VERSION>/`.
    Published versions are immutable; never replace an existing version’s assets.
    No automatic tag/push/publish is performed by the build script or CI checks.
 6. Generate website installers and skill assets from this source:
