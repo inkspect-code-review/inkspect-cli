@@ -1,6 +1,7 @@
 # Inkspect CLI — v0.1 product requirements
 
-Status: CLI/skill 0.1.2 published with coordinated Cloud and website deployment on 2026-11-20; automatic workspace search and read-only index status verified in production. Windows-native, production index-start and production source/review verification remain open. Owner: standalone `inkspect-cli` client.
+CLI and skill 0.1.3 were published on 2026-12-23. See [verification](VERIFICATION.md)
+for release checks and remaining platform coverage.
 
 ## Purpose
 
@@ -21,6 +22,12 @@ The CLI contains no review engine, embedding model, indexer or billing policy.
 - Product page and searchable website documentation.
 
 ## User stories / completion checklist
+
+### Follow-up — first local review and agent workflows
+- [x] Support explicit untracked or staged snapshots before the first commit.
+- [x] Provide structured JSON errors and retain the accepted review ID on a polling failure.
+- [x] Cover every command and flag in the skill, with separate local and PR lookup examples.
+- [x] Verify public CLI and skill upgrades from 0.1.2 to 0.1.3.
 
 ### Follow-up — Cloud index command and terminal feedback
 - [x] `index` starts one selected Cloud repository and follows its accepted operation.

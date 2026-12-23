@@ -6,6 +6,9 @@ cited source, expand a result at its recorded revision, or submit a code review.
 
 ## Install
 
+Installers, releases and agent skills are hosted on [inkspect.ai](https://inkspect.ai/cli).
+Sign-in and Cloud requests use [app.inkspect.si](https://app.inkspect.si).
+
 macOS / Linux:
 
 ```sh

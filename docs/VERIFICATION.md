@@ -1,4 +1,27 @@
-# Verification — 2026-11-20
+# Verification
+
+## CLI and skill 0.1.3 — 2026-12-23
+
+- The Go race suite, vet, build and native executable smoke check passed on
+  macOS ARM64. GitHub Actions passed on Ubuntu and Windows. The installer
+  scripts for Windows still need a native installation test.
+- The skill command coverage test checks every CLI command and flag. Local
+  and PR lookup tests enforce read-only calls with the original review ID.
+- Six immutable archives were downloaded from
+  [the 0.1.3 release](https://inkspect.ai/cli/releases/v0.1.3/SHA256SUMS).
+  File hashes, executable names and architectures matched. The packaged CLI
+  ran on macOS ARM64 and in Linux ARM64 and AMD64 smoke tests.
+- All 17 website locales include the first-commit preview and a dedicated
+  section for retrieving a review by ID. The skill requires CLI 0.1.2 or
+  newer. Reviewing a repository without a first commit requires CLI 0.1.3.
+- Public installation and an in-place CLI and project skill upgrade from
+  0.1.2 to 0.1.3 passed in isolated macOS directories. A new global skill
+  installation matched the published checksum. An empty-repository preview
+  selected the untracked file without uploading it.
+- Both status and show retrieved a previously completed local review from Cloud.
+  The reported decision and number of findings matched the original result.
+
+## Earlier releases — 2026-11-20
 
 CLI 0.1.2 and skill 0.1.2 are published with Cloud API/UI and website updates on
 2026-11-20. The engine remains at 0.0.40. The original 0.1.0 publication and the
@@ -110,8 +133,8 @@ environment; this release used automated checks without manual UI QA.
 
 ## Authorized production publication
 
-- Published six immutable native archives plus SHA256SUMS under
-  `https://inkspect.si/cli/releases/v0.1.0/`. All six were downloaded from their
+- Published six immutable native archives plus SHA256SUMS, now available at
+  `https://inkspect.ai/cli/releases/v0.1.0/`. All six were downloaded from their
   public URLs and their hashes and archive contents verified. Windows executable
   headers were also checked for the expected amd64/arm64 machine types.
 - Official website installers match the CLI source. The published shell installer
