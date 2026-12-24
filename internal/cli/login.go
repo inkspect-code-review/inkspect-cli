@@ -45,10 +45,14 @@ var waitLoginPoll = func(ctx context.Context, interval time.Duration) error {
 	}
 }
 
-func loginOrigin(o options) (string, error) {
+func loginOrigin(o options, saved credentials) (string, error) {
 	origin := o["api-url"]
 	if origin == "" {
 		origin = os.Getenv("INKSPECT_API_URL")
+	}
+	// Keep renewals on the existing Cloud host after a CLI upgrade.
+	if origin == "" && saved.Token != "" && strings.TrimSuffix(saved.Origin, "/") == "https://app.inkspect.si" {
+		origin = saved.Origin
 	}
 	if origin == "" {
 		origin = DefaultOrigin
@@ -88,14 +92,25 @@ func deviceRequest(ctx context.Context, client *http.Client, origin, path string
 	}
 	return nil, fmt.Errorf("sign-in failed (HTTP %d); check Cloud access and restart inkspect login", resp.StatusCode)
 }
-func browserLogin(o options, in io.Reader, out, log io.Writer) error {
+func readToken(in io.Reader) (string, error) {
+	token, err := readInput(in, 256)
+	if err != nil {
+		return "", err
+	}
+	if !strings.HasPrefix(token, "isk_live_") || len(token) != 73 {
+		return "", errors.New("invalid API key")
+	}
+	return token, nil
+}
+
+func browserLogin(o options, in io.Reader, out, log io.Writer, saved credentials) error {
 	if !isTerminal(in) && o["no-browser"] == "" {
 		return errors.New("noninteractive login requires --no-browser for device approval, --token-stdin or INKSPECT_API_KEY")
 	}
 	if os.Getenv("INKSPECT_API_KEY") != "" {
 		return errors.New("INKSPECT_API_KEY overrides saved login; unset it before signing in through the browser")
 	}
-	origin, e := loginOrigin(o)
+	origin, e := loginOrigin(o, saved)
 	if e != nil {
 		return e
 	}
@@ -104,9 +119,19 @@ func browserLogin(o options, in io.Reader, out, log io.Writer) error {
 	ctx, timeout := context.WithTimeout(ctx, 10*time.Minute)
 	defer timeout()
 	client := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
-	value, e := deviceRequest(ctx, client, origin, "start", map[string]any{})
+	start := map[string]string{}
+	if saved.Active != nil {
+		if saved.UserID == "" {
+			return errors.New("missing saved account identity")
+		}
+		start["expected_user_id"] = saved.UserID
+	}
+	value, e := deviceRequest(ctx, client, origin, "start", start)
 	if e != nil {
 		return e
+	}
+	if saved.Active != nil && value["account_bound"] != true {
+		return errors.New("server does not support account-bound approval; use inkspect workspace add --token-stdin with an existing CLI key")
 	}
 	device, _ := value["device_code"].(string)
 	code, _ := value["user_code"].(string)
@@ -150,13 +175,16 @@ func browserLogin(o options, in io.Reader, out, log io.Writer) error {
 			return errors.New("invalid sign-in credentials received")
 		}
 		c := &Client{Config{origin, token}, client}
+		if saved.Active != nil {
+			return saved.activate(c, nil, out)
+		}
 		if _, e = c.request("GET", "/api/cli/whoami", nil); e != nil {
 			return e
 		}
-		if e = saveConfig(c.Config); e != nil {
+		if e = saved.replace(&credentials{Config: c.Config}); e != nil {
 			return e
 		}
-		fmt.Fprintln(out, "Signed in. Run inkspect whoami to see your account and workspace.")
+		fmt.Fprintln(out, "Signed in. Run inkspect whoami to see your account or inkspect workspace to choose a workspace.")
 		return nil
 	}
 }

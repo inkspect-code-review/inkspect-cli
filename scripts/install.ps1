@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$Version = '0.1.3'
+$Version = '0.1.4'
 if ($env:OS -ne 'Windows_NT') { throw 'Use install.sh on macOS or Linux.' }
 $Cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 $Arch = switch ($Cpu.ToUpperInvariant()) { 'ARM64' { 'arm64' }; 'AMD64' { 'amd64' }; default { throw 'Unsupported CPU architecture.' } }

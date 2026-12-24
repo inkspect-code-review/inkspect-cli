@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Default new Cloud sign-ins to `app.inkspect.ai`. Keep existing Cloud logins
+  on their saved host, including renewals and workspace selection.
+- Require an explicit key when an API URL override changes the saved host.
+- Choose a saved workspace with `inkspect workspace`, approve another with
+  `workspace add`, and switch by slug with `workspace use`.
+
 ## 0.1.3 — 2026-12-23
 
 - Expand the CLI skill for all commands and flags, including resuming a local

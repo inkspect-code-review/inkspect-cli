@@ -124,3 +124,72 @@ func TestLoginRequiresExplicitNoninteractiveMode(t *testing.T) {
 		t.Fatal("conflicting modes accepted")
 	}
 }
+
+func TestCloudHostMigration(t *testing.T) {
+	const current = "https://app.inkspect.ai"
+	const legacy = "https://app.inkspect.si"
+	t.Setenv("INKSPECT_API_URL", "")
+	t.Setenv("INKSPECT_API_KEY", "")
+	oldPath := configPath
+	t.Cleanup(func() { configPath = oldPath })
+	path := filepath.Join(t.TempDir(), "credentials.json")
+	configPath = func() (string, error) { return path, nil }
+
+	config, err := loadConfig()
+	if err != nil || config.Origin != current || !strings.Contains(help, current) {
+		t.Fatal("fresh installation should use the current Cloud host")
+	}
+	if origin, err := loginOrigin(options{}, credentials{}); err != nil || origin != current {
+		t.Fatal("fresh login did not use the current host")
+	}
+
+	for _, profile := range []string{
+		`{"origin":"https://app.inkspect.si","token":"old-key"}`,
+		`{"origin":"https://app.inkspect.si","token":"old-key","user_id":"user","active":{"id":"a","slug":"one"},"others":[{"id":"b","slug":"two","token":"other-key"}]}`,
+	} {
+		if err := os.WriteFile(path, []byte(profile), 0600); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := readCredentials()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if origin, err := loginOrigin(options{}, saved); err != nil || origin != legacy {
+			t.Fatal("login renewal changed the saved host")
+		}
+		client, err := newClient()
+		if err != nil || client.Config.Origin != legacy || client.Config.Token != "old-key" {
+			t.Fatal("upgrade changed the saved login")
+		}
+		if origin, err := loginOrigin(options{"api-url": current}, saved); err != nil || origin != current {
+			t.Fatal("explicit login URL ignored")
+		}
+		if saved.Active != nil {
+			var out bytes.Buffer
+			if err := Run([]string{"workspace", "list"}, strings.NewReader(""), &out, &out); err != nil || !strings.Contains(out.String(), "two") {
+				t.Fatal("lost saved workspaces")
+			}
+			if err := Run([]string{"login", "--api-url", current, "--token-stdin"}, strings.NewReader(""), &out, &out); err == nil || !strings.Contains(err.Error(), "logout") {
+				t.Fatal("multi-workspace origin guard missing")
+			}
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != profile {
+			t.Fatal("saved credentials were rewritten")
+		}
+	}
+
+	t.Setenv("INKSPECT_API_URL", legacy+"/")
+	if c, err := loadConfig(); err != nil || c.Token != "old-key" {
+		t.Fatal("equivalent saved host rejected")
+	}
+	for _, host := range []string{current, "https://example.invalid"} {
+		t.Setenv("INKSPECT_API_URL", host)
+		if c, err := loadConfig(); err == nil || c.Token != "" {
+			t.Fatal("URL override reused saved credentials on a different host")
+		}
+	}
+	t.Setenv("INKSPECT_API_KEY", "explicit-key")
+	if c, err := loadConfig(); err != nil || c.Origin != "https://example.invalid" || c.Token != "explicit-key" {
+		t.Fatal("explicit automation configuration ignored")
+	}
+}

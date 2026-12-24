@@ -17,8 +17,12 @@ import (
 
 const help = `Inkspect — Cloud context and reviews
 
-  login [--no-browser | --token-stdin] [--api-url https://app.inkspect.si]
+  login [--no-browser | --token-stdin] [--api-url ` + DefaultOrigin + `]
   whoami [--format json|markdown]
+  workspace                    Choose a saved workspace or add another
+  workspace list [--format json|markdown]
+  workspace add [--no-browser | --token-stdin]
+  workspace use <slug>
   logout
   init [--repo owner/name]
   ask [question | -] [--repo owner/name | --all] [--format json|markdown]
@@ -161,13 +165,12 @@ func Run(args []string, in io.Reader, out, log io.Writer) error {
 	if pos[0] == "skill" {
 		return skillCommand(pos[1:], o, out)
 	}
+	if pos[0] == "workspace" {
+		return workspaceCommand(pos, o, in, out, log)
+	}
 	if pos[0] == "logout" {
-		p, e := configPath()
-		if e != nil {
-			return e
-		}
-		if e = os.Remove(p); e != nil && !os.IsNotExist(e) {
-			return e
+		if err := (credentials{}).replace(nil); err != nil {
+			return err
 		}
 		fmt.Fprintln(out, "Saved credentials removed. Environment credentials remain active; revoke the key in Cloud to disable it everywhere.")
 		return nil
@@ -176,17 +179,30 @@ func Run(args []string, in io.Reader, out, log io.Writer) error {
 		if o["token-stdin"] != "" && o["no-browser"] != "" {
 			return errors.New("choose --token-stdin or --no-browser")
 		}
-		if o["token-stdin"] == "" {
-			return browserLogin(o, in, out, log)
+		// Once workspace switching is configured, renewing a login must
+		// preserve the other saved keys.
+		saved, err := readCredentials()
+		if err != nil {
+			return err
 		}
-		token, e := readInput(in, 256)
+		if saved.Active != nil {
+			origin, err := loginOrigin(o, saved)
+			if err != nil {
+				return err
+			}
+			if strings.TrimRight(origin, "/") != strings.TrimRight(saved.Origin, "/") {
+				return errors.New("run inkspect logout before changing the API origin of saved workspaces")
+			}
+			return saved.add(o, in, out, log)
+		}
+		if o["token-stdin"] == "" {
+			return browserLogin(o, in, out, log, saved)
+		}
+		token, e := readToken(in)
 		if e != nil {
 			return e
 		}
-		if !strings.HasPrefix(token, "isk_live_") || len(token) != 73 {
-			return errors.New("invalid API key")
-		}
-		origin, e := loginOrigin(o)
+		origin, e := loginOrigin(o, saved)
 		if e != nil {
 			return e
 		}
@@ -194,7 +210,7 @@ func Run(args []string, in io.Reader, out, log io.Writer) error {
 		if _, e = c.request("GET", "/api/cli/session", nil); e != nil {
 			return e
 		}
-		if e = saveConfig(c.Config); e != nil {
+		if e = saved.replace(&credentials{Config: c.Config}); e != nil {
 			return e
 		}
 		fmt.Fprintln(out, "Signed in. Credentials saved in your private user configuration.")
@@ -316,6 +332,7 @@ func Run(args []string, in io.Reader, out, log io.Writer) error {
 func array(v any) []any { a, _ := v.([]any); return a }
 
 var commandOptions = map[string]string{
+	"workspace": "", "workspace list": "format", "workspace add": "no-browser token-stdin", "workspace use": "",
 	"login": "token-stdin no-browser api-url", "whoami": "format", "logout": "", "init": "repo", "status": "format", "doctor": "format", "update": "",
 	"index": "repo format no-wait timeout", "index status": "repo format",
 	"ask": "repo all format budget explain require-current", "source": "format around", "mcp serve": "",
@@ -327,7 +344,7 @@ var commandOptions = map[string]string{
 
 func commandName(pos []string) string {
 	command := pos[0]
-	if (command == "review" || command == "skill" || command == "mcp" || command == "index") && len(pos) > 1 {
+	if (command == "review" || command == "skill" || command == "mcp" || command == "index" || command == "workspace") && len(pos) > 1 {
 		command += " " + pos[1]
 	}
 	return command
@@ -348,6 +365,9 @@ func validateOptions(pos []string, o options) error {
 		expected := 1
 		if strings.Contains(command, " ") {
 			expected = 2
+		}
+		if command == "workspace use" {
+			expected = 3
 		}
 		if len(pos) != expected {
 			return errors.New("unexpected command arguments")

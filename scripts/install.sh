@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 # Native client only. Version is pinned; publishing a new installer is intentional.
-version=0.1.3
+version=0.1.4
 case "$(uname -s)" in Darwin) os=darwin ;; Linux) os=linux ;; *) echo 'Use install.ps1 on Windows.' >&2; exit 1 ;; esac
 case "$(uname -m)" in arm64|aarch64) arch=arm64 ;; x86_64|amd64) arch=amd64 ;; *) echo 'Unsupported CPU architecture.' >&2; exit 1 ;; esac
 command -v curl >/dev/null 2>&1 || { echo 'curl is required to download Inkspect.' >&2; exit 1; }

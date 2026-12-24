@@ -7,7 +7,8 @@ cited source, expand a result at its recorded revision, or submit a code review.
 ## Install
 
 Installers, releases and agent skills are hosted on [inkspect.ai](https://inkspect.ai/cli).
-Sign-in and Cloud requests use [app.inkspect.si](https://app.inkspect.si).
+New sign-ins use [app.inkspect.ai](https://app.inkspect.ai). Existing logins
+on `app.inkspect.si` keep working after an upgrade. See [switching hosts](docs/USAGE.md#credentials).
 
 macOS / Linux:
 
@@ -43,6 +44,10 @@ inkspect login
 inkspect whoami
 inkspect ask "Where are review findings validated?" --format json
 ```
+
+Run `inkspect workspace` to choose a saved workspace by number. Press `a` to
+approve another workspace in the browser. After that, switch directly with
+`inkspect workspace use <slug>`. Find saved slugs with `inkspect workspace list`.
 
 From a connected checkout, `ask` detects the repository automatically. Use
 `--repo owner/name` to choose one explicitly or `--all` to search across the

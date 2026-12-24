@@ -24,7 +24,7 @@ func main() {
 	}
 }
 func build() error {
-	version := "0.1.3"
+	version := "0.1.4"
 	if len(os.Args) > 1 {
 		version = os.Args[1]
 	}

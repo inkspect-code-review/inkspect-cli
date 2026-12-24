@@ -19,15 +19,57 @@ subject to the same owner/admin, workspace lifecycle and active-key limits.
 project files or repository indexes. Use `inkspect whoami --format json` in scripts.
 It validates current Cloud access rather than trusting cached account information.
 
+### Switch workspaces
+
+After login, run `inkspect workspace` in a terminal. The star marks the active
+workspace. Enter a number to switch, press Enter to cancel, or enter `a` to
+approve another workspace in the browser. With piped input the command only
+lists saved workspaces.
+
+```sh
+inkspect workspace add
+inkspect workspace list --format json
+inkspect workspace use my-team
+inkspect whoami
+```
+
+The list contains only workspaces saved on this computer. Each needs its own
+CLI key for the same account and API origin. Use `workspace add --no-browser`
+over SSH or `workspace add --token-stdin` with an existing CLI key. Adding
+activates the workspace and replaces any previous local key for that workspace.
+Use `workspace add` for the first additional workspace to keep your existing
+login. Once configured, renewing your login preserves the other saved keys.
+The browser must use the same account as the CLI. If the server cannot check
+the account before approval, use an existing key with `workspace add --token-stdin`.
+If another terminal changes saved credentials during selection, check the
+current workspace with `whoami` before retrying.
+
+Switching verifies the selected key with Cloud before saving. The choice
+applies to future CLI calls across projects. Existing project pins in
+`.inkspect.json` stay in place. Restart running MCP sessions to change their
+workspace. Unset `INKSPECT_API_KEY` before using the workspace commands.
+`inkspect logout` clears all saved workspaces on this computer.
+
+### Credentials
+
 `INKSPECT_API_KEY` takes precedence over saved credentials. Unset it before browser
 login. For automation, `login --token-stdin` validates an existing CLI-purpose key.
 Credentials use the OS user configuration directory with private directory/file
 permissions (a user-only ACL on Windows). `logout` removes saved credentials;
 environment keys remain active. Revoke keys in Cloud to disable them everywhere.
 
-`--api-url` is accepted by login. `INKSPECT_API_URL` overrides the saved origin
-for an intentionally selected Cloud environment. HTTPS is required, except
-localhost for development. Project configuration cannot select a server origin.
+New installations use `https://app.inkspect.ai`. An upgrade keeps existing
+`app.inkspect.si` logins, including workspace selection and login renewal.
+To switch a single login, run `inkspect login --api-url https://app.inkspect.ai`
+and approve a fresh login. If you have configured workspace switching, first
+record the workspace names with `inkspect workspace list`. Switching hosts
+requires `inkspect logout`, which clears all saved logins, followed by a new
+login and `inkspect workspace add` for each additional workspace.
+
+For automation, set `INKSPECT_API_URL` with an `INKSPECT_API_KEY` for that
+origin. Changing the URL alone cannot move a saved key to another host.
+An explicit login flag takes precedence over the environment. HTTPS is required
+except on localhost. Project configuration cannot select a server origin.
 
 `init` detects the GitHub origin and creates `.inkspect.json` with the repository
 and workspace. `init --repo owner/name` pins an explicit repository. Outside an

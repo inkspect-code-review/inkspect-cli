@@ -152,7 +152,7 @@ func TestOrigins(t *testing.T) {
 			t.Errorf("accepted %s", s)
 		}
 	}
-	for _, s := range []string{"https://app.inkspect.si", "http://127.0.0.1:1234"} {
+	for _, s := range []string{"https://app.inkspect.ai", "https://app.inkspect.si", "http://127.0.0.1:1234"} {
 		if validateOrigin(s) != nil {
 			t.Errorf("rejected %s", s)
 		}

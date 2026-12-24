@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,9 +19,9 @@ import (
 	"time"
 )
 
-var Version = "0.1.3"
+var Version = "0.1.4"
 
-const DefaultOrigin = "https://app.inkspect.si"
+const DefaultOrigin = "https://app.inkspect.ai"
 
 type Config struct {
 	Origin string `json:"origin"`
@@ -43,8 +44,8 @@ var configPath = func() (string, error) {
 	return filepath.Join(dir, "inkspect", "credentials.json"), nil
 }
 
-func loadConfig() (Config, error) {
-	c := Config{Origin: DefaultOrigin}
+func readCredentials() (credentials, error) {
+	c := credentials{Config: Config{Origin: DefaultOrigin}}
 	p, e := configPath()
 	if e != nil {
 		return c, e
@@ -54,13 +55,27 @@ func loadConfig() (Config, error) {
 		if json.Unmarshal(b, &c) != nil {
 			return c, errors.New("invalid saved configuration")
 		}
+		c.revision = sha256.Sum256(b)
 	} else if !os.IsNotExist(e) {
 		return c, e
 	}
-	if v := os.Getenv("INKSPECT_API_KEY"); v != "" {
-		c.Token = v
+	return c, nil
+}
+func loadConfig() (Config, error) {
+	saved, err := readCredentials()
+	c := saved.Config
+	if err != nil {
+		return c, err
+	}
+	key := os.Getenv("INKSPECT_API_KEY")
+	if key != "" {
+		c.Token = key
 	}
 	if v := os.Getenv("INKSPECT_API_URL"); v != "" {
+		// A server override must never move a saved key to another origin.
+		if c.Token != "" && key == "" && strings.TrimRight(v, "/") != strings.TrimRight(c.Origin, "/") {
+			return Config{}, errors.New("INKSPECT_API_URL differs from the saved login; unset it or supply a key for the selected origin")
+		}
 		c.Origin = v
 	}
 	return c, validateOrigin(c.Origin)
@@ -98,7 +113,10 @@ func secureDir(dir string) error {
 	}
 	return os.Chmod(dir, 0700)
 }
-func saveConfig(c Config) error {
+
+// Serialize only the local compare-and-replace, never browser or HTTP waits.
+// The OS releases the sidecar lock even if a process exits unexpectedly.
+func (previous credentials) replace(next *credentials) error {
 	p, e := configPath()
 	if e != nil {
 		return e
@@ -106,12 +124,30 @@ func saveConfig(c Config) error {
 	if e = secureDir(filepath.Dir(p)); e != nil {
 		return e
 	}
+	lock, e := lockCredentials(p + ".lock")
+	if e != nil {
+		return fmt.Errorf("cannot lock saved login; try again: %w", e)
+	}
+	defer lock.Close()
+	if next == nil {
+		if e = os.Remove(p); e != nil && !os.IsNotExist(e) {
+			return e
+		}
+		return nil
+	}
+	current, e := readCredentials()
+	if e != nil {
+		return e
+	}
+	if current.revision != previous.revision {
+		return errors.New("saved login changed during workspace selection; try again")
+	}
 	f, e := os.CreateTemp(filepath.Dir(p), "credentials-*.tmp")
 	if e != nil {
 		return e
 	}
 	defer os.Remove(f.Name())
-	b, e := json.Marshal(c)
+	b, e := json.Marshal(next)
 	if e != nil {
 		f.Close()
 		return e
@@ -122,12 +158,6 @@ func saveConfig(c Config) error {
 	}
 	if e = f.Close(); e != nil {
 		return e
-	}
-	// Windows cannot atomically rename over an existing file; remove only our credential file.
-	if runtime.GOOS == "windows" {
-		if e = os.Remove(p); e != nil && !os.IsNotExist(e) {
-			return e
-		}
 	}
 	return os.Rename(f.Name(), p)
 }
