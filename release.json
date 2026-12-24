@@ -2,11 +2,11 @@
   "schema_version": 1,
   "cli": {
     "version": "0.1.4",
-    "published": false
+    "published": true
   },
   "skill": {
     "version": "0.1.4",
     "minimum_cli": "0.1.2",
-    "published": false
+    "published": true
   }
 }

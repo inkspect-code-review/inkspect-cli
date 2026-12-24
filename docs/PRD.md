@@ -1,6 +1,6 @@
 # Inkspect CLI — v0.1 product requirements
 
-CLI and skill 0.1.3 were published on 2026-12-23. See [verification](VERIFICATION.md)
+CLI and skill 0.1.4 were published on 2026-12-24. See [verification](VERIFICATION.md)
 for release checks and remaining platform coverage.
 
 ## Purpose

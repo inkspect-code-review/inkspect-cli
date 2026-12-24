@@ -1,5 +1,23 @@
 # Verification
 
+## CLI and skill 0.1.4 — 2026-12-24
+
+- GitHub Actions passed on Ubuntu and Windows and built the release archives.
+  The hosted macOS job was waiting for a runner at release time. On macOS
+  ARM64, Go 1.25.5 passed all 49 race-enabled tests and subtests from the
+  release commit, plus vet, build and an executable smoke test.
+- All six downloads matched the [published checksums](https://inkspect.ai/cli/releases/v0.1.4/SHA256SUMS).
+  The binaries ran on macOS ARM64 and in Linux ARM64 and AMD64 containers.
+  The PowerShell installer still needs a native Windows installation test.
+- On macOS, both a fresh public install and an in-place upgrade from 0.1.3
+  installed CLI and project skill 0.1.4 in isolated directories. Both skill
+  copies matched the published file. All 17 locales served the new CLI and
+  documentation pages. The public skill index matched the file digest.
+- New sign-ins default to `app.inkspect.ai`. Versions 0.1.3 and 0.1.4 each
+  read the other's saved test profile without rewriting it. Device login
+  initialization returned an approval URL on the requested host for both
+  `app.inkspect.si` and `app.inkspect.ai`.
+
 ## CLI and skill 0.1.3 — 2026-12-23
 
 - The Go race suite, vet, build and native executable smoke check passed on

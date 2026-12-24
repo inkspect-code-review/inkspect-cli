@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.4 — 2026-12-24
 
 - Default new Cloud sign-ins to `app.inkspect.ai`. Keep existing Cloud logins
   on their saved host, including renewals and workspace selection.
