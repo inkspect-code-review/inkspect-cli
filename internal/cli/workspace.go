@@ -102,7 +102,7 @@ func workspaceCommand(pos []string, o options, in io.Reader, out, log io.Writer)
 	if err := validateOrigin(s.Origin); err != nil {
 		return err
 	}
-	if origin := os.Getenv("INKSPECT_API_URL"); origin != "" && strings.TrimRight(origin, "/") != strings.TrimRight(s.Origin, "/") {
+	if origin := cloudOrigin(os.Getenv("INKSPECT_API_URL")); origin != "" && strings.TrimRight(origin, "/") != strings.TrimRight(s.Origin, "/") {
 		return errors.New("INKSPECT_API_URL differs from the saved workspace origin; unset it first")
 	}
 	// A single-workspace login has no cached identity. Resolve it before adding

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -139,57 +140,108 @@ func TestCloudHostMigration(t *testing.T) {
 	if err != nil || config.Origin != current || !strings.Contains(help, current) {
 		t.Fatal("fresh installation should use the current Cloud host")
 	}
-	if origin, err := loginOrigin(options{}, credentials{}); err != nil || origin != current {
+	if origin, err := loginOrigin(options{}); err != nil || origin != current {
 		t.Fatal("fresh login did not use the current host")
 	}
 
 	for _, profile := range []string{
 		`{"origin":"https://app.inkspect.si","token":"old-key"}`,
-		`{"origin":"https://app.inkspect.si","token":"old-key","user_id":"user","active":{"id":"a","slug":"one"},"others":[{"id":"b","slug":"two","token":"other-key"}]}`,
+		`{"origin":"https://app.inkspect.si/","token":"old-key","user_id":"user","active":{"id":"a","slug":"one"},"others":[{"id":"b","slug":"two","token":"other-key","extra":"preserved"}],"future":true}`,
 	} {
 		if err := os.WriteFile(path, []byte(profile), 0600); err != nil {
 			t.Fatal(err)
 		}
-		saved, err := readCredentials()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if origin, err := loginOrigin(options{}, saved); err != nil || origin != legacy {
-			t.Fatal("login renewal changed the saved host")
-		}
 		client, err := newClient()
-		if err != nil || client.Config.Origin != legacy || client.Config.Token != "old-key" {
-			t.Fatal("upgrade changed the saved login")
+		if err != nil || client.Config.Origin != current || client.Config.Token != "old-key" {
+			t.Fatal("first request must use the current host with the saved token")
 		}
-		if origin, err := loginOrigin(options{"api-url": current}, saved); err != nil || origin != current {
-			t.Fatal("explicit login URL ignored")
+		var want, got map[string]any
+		data, err := os.ReadFile(path)
+		if err != nil || json.Unmarshal(data, &got) != nil || json.Unmarshal([]byte(profile), &want) != nil {
+			t.Fatal("invalid migration output")
+		}
+		want["origin"] = current
+		if !reflect.DeepEqual(got, want) {
+			t.Fatal("migration should only change the origin")
+		}
+		info, _ := os.Stat(path)
+		saved, err := readCredentials()
+		if err != nil || saved.Origin != current {
+			t.Fatal("migration did not persist")
+		}
+		again, err := os.Stat(path)
+		if err != nil || !os.SameFile(info, again) {
+			t.Fatal("already migrated file rewritten")
 		}
 		if saved.Active != nil {
 			var out bytes.Buffer
+			t.Setenv("INKSPECT_API_URL", legacy)
 			if err := Run([]string{"workspace", "list"}, strings.NewReader(""), &out, &out); err != nil || !strings.Contains(out.String(), "two") {
 				t.Fatal("lost saved workspaces")
 			}
-			if err := Run([]string{"login", "--api-url", current, "--token-stdin"}, strings.NewReader(""), &out, &out); err == nil || !strings.Contains(err.Error(), "logout") {
+			t.Setenv("INKSPECT_API_URL", "")
+			if err := Run([]string{"login", "--api-url", "https://example.invalid", "--token-stdin"}, strings.NewReader(""), &out, &out); err == nil || !strings.Contains(err.Error(), "logout") {
 				t.Fatal("multi-workspace origin guard missing")
 			}
 		}
-		if data, err := os.ReadFile(path); err != nil || string(data) != profile {
-			t.Fatal("saved credentials were rewritten")
+	}
+	for _, host := range []string{current, legacy + "/", "https://APP.INKSPECT.SI:443"} {
+		t.Setenv("INKSPECT_API_URL", host)
+		if c, err := loadConfig(); err != nil || c.Origin != current || c.Token != "old-key" {
+			t.Fatal("Cloud override failed")
+		}
+		if origin, err := loginOrigin(options{}); err != nil || origin != current {
+			t.Fatal("legacy login URL used")
 		}
 	}
-
-	t.Setenv("INKSPECT_API_URL", legacy+"/")
-	if c, err := loadConfig(); err != nil || c.Token != "old-key" {
-		t.Fatal("equivalent saved host rejected")
-	}
-	for _, host := range []string{current, "https://example.invalid"} {
+	for _, host := range []string{legacy + ".invalid", legacy + ":8443", legacy + "/path", legacy + "@example.invalid", "https://app.inKspect.si", "http://app.inkspect.si", "https://example.invalid"} {
+		if cloudOrigin(host) != host {
+			t.Fatal("unrelated origin migrated")
+		}
 		t.Setenv("INKSPECT_API_URL", host)
 		if c, err := loadConfig(); err == nil || c.Token != "" {
-			t.Fatal("URL override reused saved credentials on a different host")
+			t.Fatal("override moved a saved key")
 		}
+	}
+	if origin, err := loginOrigin(options{"api-url": legacy}); err != nil || origin != current {
+		t.Fatal("legacy flag not migrated")
 	}
 	t.Setenv("INKSPECT_API_KEY", "explicit-key")
 	if c, err := loadConfig(); err != nil || c.Origin != "https://example.invalid" || c.Token != "explicit-key" {
 		t.Fatal("explicit automation configuration ignored")
+	}
+}
+
+func TestMigrationLockAndRevision(t *testing.T) {
+	oldPath := configPath
+	t.Cleanup(func() { configPath = oldPath })
+	path := filepath.Join(t.TempDir(), "credentials.json")
+	configPath = func() (string, error) { return path, nil }
+	profile := `{"origin":"https://app.inkspect.si","token":"old"}`
+	if err := os.WriteFile(path, []byte(profile), 0600); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := lockCredentials(path + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := readCredentials()
+	lock.Close()
+	if err != nil || c.Origin != DefaultOrigin {
+		t.Fatal("locked file must use new host in memory")
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != profile {
+		t.Fatal("concurrent write")
+	}
+	migrated, err := readCredentials()
+	if err != nil || migrated.Origin != DefaultOrigin {
+		t.Fatal("migration failed")
+	}
+	if err := c.replace(&c); err == nil {
+		t.Fatal("stale revision accepted")
+	}
+	migrated.Token = "renewed"
+	if err := migrated.replace(&migrated); err != nil {
+		t.Fatal("migration returned stale revision", err)
 	}
 }

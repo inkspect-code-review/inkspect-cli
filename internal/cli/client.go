@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-var Version = "0.1.4"
+var Version = "0.1.5"
 
 const DefaultOrigin = "https://app.inkspect.ai"
 
@@ -44,22 +44,74 @@ var configPath = func() (string, error) {
 	return filepath.Join(dir, "inkspect", "credentials.json"), nil
 }
 
+// This is the only host migration allowed to carry saved credentials.
+// Never infer a new origin from redirects, suffix matches or project files.
+func cloudOrigin(origin string) string {
+	for _, r := range origin {
+		if r > 127 {
+			return origin
+		}
+	}
+	switch strings.ToLower(strings.TrimSuffix(origin, "/")) {
+	case "https://app.inkspect.si", "https://app.inkspect.si:443":
+		return DefaultOrigin
+	}
+	return origin
+}
+
 func readCredentials() (credentials, error) {
+	c, data, err := readCredentialFile()
+	if err != nil || cloudOrigin(c.Origin) == c.Origin {
+		return c, err
+	}
+	// Preserve unknown fields, including metadata inside workspace entries.
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return credentials{}, errors.New("invalid saved configuration")
+	}
+	c.Origin = DefaultOrigin
+	for name := range fields {
+		if strings.EqualFold(name, "origin") {
+			fields[name], _ = json.Marshal(c.Origin)
+		}
+	}
+	updated, err := json.Marshal(fields)
+	if err != nil {
+		return credentials{}, err
+	}
+	if path, err := configPath(); err == nil {
+		if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return c, nil
+		}
+	}
+	if err = c.replaceBytes(updated); err != nil {
+		// A parallel command may already have migrated or removed the login.
+		// Read-only profiles can use the new host without persisting the change.
+		fresh, _, readErr := readCredentialFile()
+		fresh.Origin = cloudOrigin(fresh.Origin)
+		return fresh, readErr
+	}
+	c.revision = sha256.Sum256(updated)
+	return c, nil
+}
+
+// Callers holding the credential lock must read without triggering migration.
+func readCredentialFile() (credentials, []byte, error) {
 	c := credentials{Config: Config{Origin: DefaultOrigin}}
 	p, e := configPath()
 	if e != nil {
-		return c, e
+		return c, nil, e
 	}
 	b, e := os.ReadFile(p)
 	if e == nil {
 		if json.Unmarshal(b, &c) != nil {
-			return c, errors.New("invalid saved configuration")
+			return c, nil, errors.New("invalid saved configuration")
 		}
 		c.revision = sha256.Sum256(b)
 	} else if !os.IsNotExist(e) {
-		return c, e
+		return c, nil, e
 	}
-	return c, nil
+	return c, b, nil
 }
 func loadConfig() (Config, error) {
 	saved, err := readCredentials()
@@ -71,7 +123,7 @@ func loadConfig() (Config, error) {
 	if key != "" {
 		c.Token = key
 	}
-	if v := os.Getenv("INKSPECT_API_URL"); v != "" {
+	if v := cloudOrigin(os.Getenv("INKSPECT_API_URL")); v != "" {
 		// A server override must never move a saved key to another origin.
 		if c.Token != "" && key == "" && strings.TrimRight(v, "/") != strings.TrimRight(c.Origin, "/") {
 			return Config{}, errors.New("INKSPECT_API_URL differs from the saved login; unset it or supply a key for the selected origin")
@@ -117,6 +169,17 @@ func secureDir(dir string) error {
 // Serialize only the local compare-and-replace, never browser or HTTP waits.
 // The OS releases the sidecar lock even if a process exits unexpectedly.
 func (previous credentials) replace(next *credentials) error {
+	if next == nil {
+		return previous.replaceBytes(nil)
+	}
+	data, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	return previous.replaceBytes(data)
+}
+
+func (previous credentials) replaceBytes(data []byte) error {
 	p, e := configPath()
 	if e != nil {
 		return e
@@ -129,13 +192,13 @@ func (previous credentials) replace(next *credentials) error {
 		return fmt.Errorf("cannot lock saved login; try again: %w", e)
 	}
 	defer lock.Close()
-	if next == nil {
+	if data == nil {
 		if e = os.Remove(p); e != nil && !os.IsNotExist(e) {
 			return e
 		}
 		return nil
 	}
-	current, e := readCredentials()
+	current, _, e := readCredentialFile()
 	if e != nil {
 		return e
 	}
@@ -147,12 +210,7 @@ func (previous credentials) replace(next *credentials) error {
 		return e
 	}
 	defer os.Remove(f.Name())
-	b, e := json.Marshal(next)
-	if e != nil {
-		f.Close()
-		return e
-	}
-	if _, e = f.Write(b); e != nil {
+	if _, e = f.Write(data); e != nil {
 		f.Close()
 		return e
 	}

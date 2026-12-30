@@ -7,8 +7,10 @@ cited source, expand a result at its recorded revision, or submit a code review.
 ## Install
 
 Installers, releases and agent skills are hosted on [inkspect.ai](https://inkspect.ai/cli).
-New sign-ins use [app.inkspect.ai](https://app.inkspect.ai). Existing logins
-on `app.inkspect.si` keep working after an upgrade. See [switching hosts](docs/USAGE.md#credentials).
+Run `inkspect update` to upgrade an existing installation. Starting with v0.1.5,
+the first command that reads your saved login moves it from `app.inkspect.si` to
+[app.inkspect.ai](https://app.inkspect.ai). Your keys and workspaces stay intact.
+See [credentials](docs/USAGE.md#credentials).
 
 macOS / Linux:
 

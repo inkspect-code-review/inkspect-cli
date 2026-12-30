@@ -58,13 +58,17 @@ Credentials use the OS user configuration directory with private directory/file
 permissions (a user-only ACL on Windows). `logout` removes saved credentials;
 environment keys remain active. Revoke keys in Cloud to disable them everywhere.
 
-New installations use `https://app.inkspect.ai`. An upgrade keeps existing
-`app.inkspect.si` logins, including workspace selection and login renewal.
-To switch a single login, run `inkspect login --api-url https://app.inkspect.ai`
-and approve a fresh login. If you have configured workspace switching, first
-record the workspace names with `inkspect workspace list`. Switching hosts
-requires `inkspect logout`, which clears all saved logins, followed by a new
-login and `inkspect workspace add` for each additional workspace.
+Run `inkspect update` and then `inkspect whoami`. Starting with v0.1.5, the first
+command that reads a saved Cloud profile automatically changes its origin from
+`https://app.inkspect.si` to `https://app.inkspect.ai`. Keys, the selected
+workspace and other saved workspaces are preserved. Valid keys keep working
+without a new sign-in. Restart running MCP sessions after updating.
+
+The old Cloud URL in `INKSPECT_API_URL` or `login --api-url` also resolves to
+the new address. Update scripts to use the new URL directly. If the file is
+read-only, locked or a symlink, the CLI can use the new address in memory.
+Other hosts are unchanged. Switching multi-workspace profiles to a different
+server still requires clearing saved logins with `inkspect logout` first.
 
 For automation, set `INKSPECT_API_URL` with an `INKSPECT_API_KEY` for that
 origin. Changing the URL alone cannot move a saved key to another host.

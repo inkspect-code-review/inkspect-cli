@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5 — 2026-12-30
+
+- Move saved Inkspect Cloud profiles from `app.inkspect.si` to `app.inkspect.ai`
+  on first use. Existing keys, workspace selection and additional workspaces stay intact.
+- Resolve the old Cloud address in `INKSPECT_API_URL` and `login --api-url`
+  to the current address. Other API origins keep their own credentials.
+
 ## 0.1.4 — 2026-12-24
 
 - Default new Cloud sign-ins to `app.inkspect.ai`. Keep existing Cloud logins

@@ -45,18 +45,15 @@ var waitLoginPoll = func(ctx context.Context, interval time.Duration) error {
 	}
 }
 
-func loginOrigin(o options, saved credentials) (string, error) {
+func loginOrigin(o options) (string, error) {
 	origin := o["api-url"]
 	if origin == "" {
 		origin = os.Getenv("INKSPECT_API_URL")
 	}
-	// Keep renewals on the existing Cloud host after a CLI upgrade.
-	if origin == "" && saved.Token != "" && strings.TrimSuffix(saved.Origin, "/") == "https://app.inkspect.si" {
-		origin = saved.Origin
-	}
 	if origin == "" {
 		origin = DefaultOrigin
 	}
+	origin = cloudOrigin(origin)
 	return origin, validateOrigin(origin)
 }
 func deviceRequest(ctx context.Context, client *http.Client, origin, path string, body any) (map[string]any, error) {
@@ -110,7 +107,7 @@ func browserLogin(o options, in io.Reader, out, log io.Writer, saved credentials
 	if os.Getenv("INKSPECT_API_KEY") != "" {
 		return errors.New("INKSPECT_API_KEY overrides saved login; unset it before signing in through the browser")
 	}
-	origin, e := loginOrigin(o, saved)
+	origin, e := loginOrigin(o)
 	if e != nil {
 		return e
 	}

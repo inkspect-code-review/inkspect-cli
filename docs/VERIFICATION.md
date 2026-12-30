@@ -1,5 +1,28 @@
 # Verification
 
+## CLI 0.1.5 — 2026-12-30
+
+- The release build excludes the local connector preview. Before applying the
+  migration, the isolated sources reproduced the published 0.1.4 macOS ARM64
+  executable byte for byte. The skill remains at 0.1.4.
+- Go 1.25.5 race tests and vet passed on macOS ARM64. Four unrelated tests that
+  initialize a Git repository were excluded. The migration tests cover saved
+  keys, workspace selection, concurrent writes, host overrides and lookalike URLs.
+- All six [published archives](https://inkspect.ai/cli/releases/v0.1.5/SHA256SUMS)
+  matched the expected SHA-256 values, executable names and architectures.
+  macOS ARM64 and Linux ARM64 and AMD64 ran the migration with test profiles.
+  Native Windows and macOS Intel runtime checks remain outstanding.
+- A saved legacy profile produced an app.inkspect.ai approval URL. Cancelling
+  the device login preserved the existing test key. No account was authorized.
+- On macOS ARM64, a fresh shell installation and direct upgrades from 0.1.2
+  and 0.1.4 matched the published executable. The first profile read after
+  each upgrade migrated the single or multi-workspace fixture, preserved the
+  keys, and kept file permissions at 0600. Both download hosts served matching
+  release metadata and installers without redirects.
+- Website lint, type checking, production build and all nine localization
+  tests passed. CLI, documentation and changelog pages showed 0.1.5 in all
+  17 languages in the local production build.
+
 ## CLI and skill 0.1.4 — 2026-12-24
 
 - GitHub Actions passed on Ubuntu and Windows and built the release archives.

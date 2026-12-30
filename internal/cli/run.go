@@ -186,7 +186,7 @@ func Run(args []string, in io.Reader, out, log io.Writer) error {
 			return err
 		}
 		if saved.Active != nil {
-			origin, err := loginOrigin(o, saved)
+			origin, err := loginOrigin(o)
 			if err != nil {
 				return err
 			}
@@ -202,7 +202,7 @@ func Run(args []string, in io.Reader, out, log io.Writer) error {
 		if e != nil {
 			return e
 		}
-		origin, e := loginOrigin(o, saved)
+		origin, e := loginOrigin(o)
 		if e != nil {
 			return e
 		}
