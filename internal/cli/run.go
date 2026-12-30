@@ -40,6 +40,7 @@ const help = `Inkspect — Cloud context and reviews
   review show <review-id> [--repo owner/name] [--format json|markdown]
   skill list|updates [--agent codex] [--scope project|global] [--format json|markdown]
   skill install|update|uninstall [--agent codex] [--scope project|global]
+  connector setup|bot-guide|doctor|status|rotate|stop|start|upgrade|prepare-model [--name NAME]
   mcp serve
 
 Set INKSPECT_API_KEY for automation. Context and reviews use your Cloud credits.
@@ -139,6 +140,9 @@ func repoFor(o options) (Project, string, error) {
 }
 
 func Run(args []string, in io.Reader, out, log io.Writer) error {
+	if len(args) > 0 && args[0] == "connector" {
+		return connectorCommand(args[1:], out, log)
+	}
 	pos, o, e := parse(args)
 	if e != nil {
 		return e

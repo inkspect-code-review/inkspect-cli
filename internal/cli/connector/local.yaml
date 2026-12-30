@@ -1,0 +1,59 @@
+services:
+  connector:
+    networks: [default, retrieval]
+    depends_on:
+      qdrant:
+        condition: service_started
+      models:
+        condition: service_healthy
+    secrets: [vector_key]
+  qdrant:
+    image: qdrant/qdrant@sha256:b7b0444c4c351c970b98e90a6f89c2ee4287c65b44e52b4cb503fa5b2aa927ad
+    command: ["/bin/sh", "-ec", 'export QDRANT__SERVICE__API_KEY="$$(cat /run/secrets/vector_key)" && exec ./qdrant --disable-telemetry']
+    restart: unless-stopped
+    networks: [retrieval]
+    volumes: [vectors:/qdrant/storage]
+    secrets: [vector_key]
+  models:
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+    image: &ollama ollama/ollama@sha256:b86366bb528bbf7f1424435d165028497a5b69bf6ddb4fa5a87102e2b79f44fb
+    networks: [retrieval]
+    restart: unless-stopped
+    volumes: [weights:/root/.ollama]
+    healthcheck:
+      test: [CMD, ollama, list]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  # One-shot provisioning, with no code, credentials or retrieval access.
+  bootstrap:
+    profiles: [bootstrap]
+    image: *ollama
+    networks: [download]
+    volumes: [weights:/root/.ollama]
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export OLLAMA_HOST=127.0.0.1:11434
+        ollama serve >/dev/null 2>&1 &
+        for i in $$(seq 1 60); do
+          if ollama list >/dev/null 2>&1; then
+            ollama show "$$1" >/dev/null 2>&1 || ollama pull "$$1"
+            exit 0
+          fi
+          sleep 1
+        done
+        exit 1
+      - bootstrap
+networks:
+  download: {}
+  retrieval:
+    internal: true
+volumes:
+  vectors:
+  weights:
+secrets:
+  vector_key:
+    file: ./vector_key

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- 2026-12-28 — Create a restricted Inkspect bot with its logo during Forgejo or Gitea setup, or export the avatar and manual setup guide.
+
+- 2026-12-28 — Manage isolated Docker Compose installations with the connector command. Existing terminal workflows do not need Docker.
+
 ## 0.1.5 — 2026-12-30
 
 - Move saved Inkspect Cloud profiles from `app.inkspect.si` to `app.inkspect.ai`

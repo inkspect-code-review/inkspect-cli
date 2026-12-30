@@ -1,0 +1,33 @@
+name: inkspect-connector
+services:
+  connector:
+    image: inkspect-connector:local
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    pids_limit: 128
+    volumes:
+      - state:/data
+    configs:
+      - source: settings
+        target: /etc/connector/config.json
+    secrets: [git_token, pair_code]
+    healthcheck:
+      test: [CMD, /usr/local/bin/connector, health]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+configs:
+  settings:
+    file: ./config.json
+secrets:
+  git_token:
+    file: ./git_token
+  pair_code:
+    file: ./pair_code
+volumes:
+  state:

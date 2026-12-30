@@ -83,3 +83,22 @@ go build -buildvcs=false -o inkspect ./cmd/inkspect
 
 See [architecture](docs/ARCHITECTURE.md) for the client/Cloud boundary and the
 [release checklist](docs/RELEASE.md) for building the six native archives.
+
+### Self-hosted Git connector (local preview)
+
+Build the matching local connector image and run `inkspect connector doctor` to check Docker Compose. Verify the Git server URL, provider and repository list in config.json. Enable `Publish` before setup if the bot should comment. Store credentials and the pairing code in private files outside your checkout.
+
+For Forgejo or Gitea, a site administrator can create a restricted `@inkspect` account with the Inkspect logo. Use a temporary token with `read:user`, `write:admin` and `write:repository`. The CLI uses it on the host and stores only the newly generated bot credential for Git access. Revoke the setup token and remove its input file afterward.
+
+```sh
+inkspect connector setup --name team --config config.json --admin-token-file /private/admin_token --pair-code-file /private/pair
+```
+
+Without site admin access, for an existing account or for another provider, follow the manual guide. Upload the exported logo, set `User` to the verified bot login and use its token.
+
+```sh
+inkspect connector bot-guide --avatar-out inkspect.png
+inkspect connector setup --name team --config config.json --git-token-file /private/bot_token --pair-code-file /private/pair
+```
+
+Run `inkspect connector status --name team`. Use the same name for start, stop and device credential rotation. Upgrade recreates services from already installed local images and retains their named volumes. Keep the private installation directory accessible only to its owner.
